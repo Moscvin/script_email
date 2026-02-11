@@ -90,8 +90,14 @@ if __name__ == '__main__':
 
     # fallback if the default file isn't present
     if not os.path.exists(args.mbox):
-        if os.path.exists('email.mbox'):
-            args.mbox = 'email.mbox'
+        fallback_paths = [
+            'email.mbox',
+            r'C:\Work\script_mbox\emails_script\Takeout\Mail\email.mbox'
+        ]
+        for fallback in fallback_paths:
+            if os.path.exists(fallback):
+                args.mbox = fallback
+                break
         else:
             print(f"Mbox file not found: {args.mbox}")
             exit(1)

@@ -169,19 +169,19 @@ def call_gemini_api(prompt, api_key):
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
-            "temperature": 0.5,  # Lower temperature for more predictable negotiation
-            "maxOutputTokens": 200,  # Force short responses
+            "temperature": 0.6,
+            "maxOutputTokens": 800,
         }
     }
     
     try:
         url = f"{GEMINI_API_URL}?key={api_key}"
-        response = requests.post(url, json=payload, headers=headers, timeout=10)
+        response = requests.post(url, json=payload, headers=headers, timeout=15)
         
         if response.status_code == 200:
             result = response.json()
             if 'candidates' in result and len(result['candidates']) > 0:
-                return result['candidates'][0]['content']['parts'][0]['text']
+                return result['candidates'][0]['content']['parts'][0]['text'].strip()
         return f"[API Error {response.status_code}]"
     except Exception as e:
         return f"[Error: {str(e)}]"
@@ -290,9 +290,9 @@ def negotiate_load(inquiry_text, carrier_rate_offer=None):
 
 if __name__ == '__main__':
     # Example 1: Initial inquiry (no rate mentioned)
-    print("\n" + "🔷" * 40)
+    print("\n" + "=" * 80)
     print("SCENARIO 1: Initial Inquiry (Carrier asks for details)")
-    print("🔷" * 40)
+    print("=" * 80)
     
     inquiry1 = """Good day,
 
@@ -309,9 +309,9 @@ Target rate: $700"""
     negotiate_load(inquiry1)
     
     # Example 2: Carrier offers rate (above budget)
-    print("\n" + "🔷" * 40)
+    print("\n" + "=" * 80)
     print("SCENARIO 2: Carrier Offers $850 (Our budget: $700)")
-    print("🔷" * 40)
+    print("=" * 80)
     
     inquiry2 = """Details on Portland, OR to Hayden, ID
 
@@ -320,9 +320,9 @@ We can do $850"""
     negotiate_load(inquiry2, carrier_rate_offer="$850")
     
     # Example 3: Carrier offers acceptable rate
-    print("\n" + "🔷" * 40)
+    print("\n" + "=" * 80)
     print("SCENARIO 3: Carrier Offers $700 (Matches budget!)")
-    print("🔷" * 40)
+    print("=" * 80)
     
     inquiry3 = """Portland OR to Hayden ID
 

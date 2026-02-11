@@ -1,1 +1,5 @@
 emails_corpus
+.env
+processed_emails.txt
+__pycache__/
+*.pyc

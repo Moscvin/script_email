@@ -89,34 +89,71 @@ def create_negotiation_prompt(inquiry, matching_load, carrier_rate=None, negotia
     if not matching_load['found']:
         return None
     
-    # Calculate negotiation strategy
+    # Calculate negotiation strategy with FLEXIBILITY
     our_rate = int(matching_load['rate']) if matching_load['rate'].isdigit() else 0
     carrier_asking = int(carrier_rate.replace('$', '').replace(',', '')) if carrier_rate else 0
     
-    # Determine negotiation position
+    # Dan's strategic flexibility - he could go up to 10-15% over budget for good loads
+    is_hot = matching_load.get('status', '') == 'HOT'
+    max_acceptable = int(our_rate * 1.15)  # Up to 15% flexibility
+    
+    # Determine negotiation position with FLEXIBLE STRATEGY
     if len(negotiation_history) == 0:
         # First response - ask for rate or provide details
         situation = "FIRST_CONTACT"
         strategy = f"Provide load details and ask 'Rate ?'"
-    elif carrier_asking > our_rate:
-        # Carrier wants more than we have
-        counter_offer = our_rate
-        situation = "COUNTER_OFFER"
-        if len(negotiation_history) == 1:
-            strategy = f"Counter with: '{counter_offer}$ and load is yours'"
-        else:
-            strategy = f"Stay firm: 'Stuck at {counter_offer}$'"
+    
     elif carrier_asking <= our_rate:
-        # Carrier's rate is acceptable
+        # Carrier's rate is at or below budget - accept immediately
         situation = "ACCEPT"
         strategy = f"Accept immediately: 'Ok lets go ${carrier_asking}'"
+    
+    elif carrier_asking <= max_acceptable:
+        # Within flexible range - Dan wasn't rigid here!
+        diff_percent = ((carrier_asking - our_rate) / our_rate) * 100
+        middle = int((our_rate + carrier_asking) / 2)
+        
+        if len(negotiation_history) == 1:
+            # First counter - start at budget
+            situation = "COUNTER_OFFER"
+            strategy = f"Counter with: '{our_rate}$ and load is yours'"
+        
+        elif len(negotiation_history) >= 2 and diff_percent <= 15:
+            # Second round - consider meeting in middle if close
+            if is_hot:
+                situation = "STRATEGIC_FLEXIBILITY"
+                strategy = f"HOT load - meet halfway: 'Meet in middle at ${middle}?'"
+            else:
+                situation = "FLEXIBLE_COUNTER"
+                strategy = f"Try middle ground: '{middle}$ and we're good'"
+        else:
+            # Stay firm
+            situation = "FIRM_POSITION"
+            strategy = f"Stay firm: 'Stuck at {our_rate}$'"
+    
     else:
-        situation = "CLARIFY"
-        strategy = "Ask for their rate: 'Rate ?'"
+        # Too expensive - outside acceptable range
+        situation = "TOO_HIGH"
+        strategy = f"Reject: 'Can't go above {our_rate}$'"
     
     prompt = f"""You are Dan BvB Freight (Dan Rogers, Logistics Manager). You MUST negotiate EXACTLY like Dan does.
 
 {negotiation_examples}
+
+IMPORTANT: Dan wasn't RIGID - he was STRATEGIC! He could go up to 15% over budget if the situation called for it.
+
+REAL FLEXIBLE NEGOTIATION:
+Example 1 (Meeting in middle):
+Carrier: "$850?"
+Dan: "700$ and load is yours"
+Carrier: "$800 final"
+Dan: "Meet in middle - 775$ let's go"  ← FLEXIBLE when close!
+
+Example 2 (HOT load flexibility):
+Carrier: "$1200?"  
+Dan: "1000$ and load is yours"
+Carrier: "$1100 and I'll cover it"
+Dan: "Ok 1100$ - need it covered"  ← Strategic accept for HOT loads!
 
 CURRENT NEGOTIATION:
 
@@ -124,14 +161,15 @@ Load Details:
 - Pickup: {matching_load['pickup']}
 - Dropoff: {matching_load['dropoff']}
 - Type: {matching_load['type']}
-- Our Maximum Rate: ${matching_load['rate']}
+- Status: {'🔥 HOT - URGENT' if is_hot else 'Regular'}
+- Target Budget: ${our_rate}
+- Maximum Acceptable: ${max_acceptable}
 - Reference: {matching_load['ref']}
 
 Inquiry Received:
 {inquiry}
 
 Carrier's Asking Rate: {carrier_rate if carrier_rate else "Not specified yet"}
-Our Maximum Budget: ${matching_load['rate']}
 
 Negotiation History So Far:
 {chr(10).join(negotiation_history) if negotiation_history else "No previous messages"}
@@ -148,15 +186,22 @@ CRITICAL RULES:
    Blank line
    Line 4: Rate negotiation
 
-3. Negotiation phrases (use ONLY these):
+3. Negotiation phrases (FLEXIBLE):
    - First contact: "Rate ?"
    - Counter offer: "[amount]$ and load is yours"
-   - Stay firm: "Stuck at [amount]$"
+   - Meet halfway: "Meet in middle at $[amount]?"
+   - Flexible: "[amount]$ and we're good"
+   - Stay firm: "Stuck at [amount]$" (only when needed)
    - Accept: "Ok lets go $[amount]"
 
-4. NEVER exceed ${matching_load['rate']} budget
-5. Maximum 2 counter-offers, then walk away if carrier won't budge
-6. Be FIRM - don't give in easily
+4. Dan's FLEXIBILITY RULES:
+   - If carrier ≤ ${our_rate} → Accept immediately
+   - If carrier ${our_rate}-${max_acceptable} → Try meeting in middle
+   - If HOT load and close → Be flexible, compromise
+   - If > ${max_acceptable} → Stay firm or walk away
+
+5. Maximum 2-3 counter-offers, then decide
+6. Be STRATEGIC - not rigid!
 
 RESPOND NOW AS DAN (SHORT AND DIRECT):"""
     

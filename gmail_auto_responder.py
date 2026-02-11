@@ -197,33 +197,70 @@ def find_matching_load(pickup, dropoff):
     return None
 
 def generate_dan_response(inquiry_text, load, carrier_rate=None):
-    """Generate Dan-style response using Gemini"""
+    """Generate Dan-style response using Gemini with FLEXIBLE negotiation"""
     
     budget = int(load['rate']) if load['rate'].isdigit() else 0
+    is_hot = load.get('status', '') == 'HOT'
+    max_acceptable = int(budget * 1.15)  # Dan could go up to 15% over for good loads
     
-    if carrier_rate and carrier_rate > budget:
-        situation = "COUNTER_OFFER"
-        strategy = f"Counter with: '{budget}$ and load is yours'"
-    elif carrier_rate and carrier_rate <= budget:
-        situation = "ACCEPT"
-        strategy = f"Accept: 'Ok lets go ${carrier_rate}'"
-    else:
+    # FLEXIBLE NEGOTIATION STRATEGY
+    if not carrier_rate:
         situation = "FIRST_CONTACT"
         strategy = "Provide details and ask 'Rate ?'"
     
+    elif carrier_rate <= budget:
+        situation = "ACCEPT"
+        strategy = f"Accept immediately: 'Ok lets go ${carrier_rate}'"
+    
+    elif carrier_rate <= max_acceptable:
+        # Within flexible range - consider middle ground
+        diff_percent = ((carrier_rate - budget) / budget) * 100
+        middle = int((budget + carrier_rate) / 2)
+        
+        if is_hot and diff_percent <= 15:
+            situation = "STRATEGIC_FLEXIBILITY"
+            strategy = f"HOT load - meet halfway: 'Meet in middle at ${middle}?'"
+        elif diff_percent <= 10:
+            situation = "FLEXIBLE_COUNTER"
+            strategy = f"Close enough - negotiate: '{middle}$ and we're good'"
+        else:
+            situation = "FIRM_COUNTER"
+            strategy = f"Counter firm: '{budget}$ and load is yours'"
+    
+    else:
+        # Too expensive
+        situation = "TOO_HIGH"
+        strategy = f"Reject: 'Can't go above {budget}$. That's my max.'"
+    
     prompt = f"""You are Dan BvB Freight (Dan Rogers, Logistics Manager). Respond EXACTLY like Dan.
 
-REAL EXAMPLE:
+REAL NEGOTIATION PATTERNS (Dan was STRATEGIC, not rigid!):
+
+Pattern 1 - Flexible (when close):
+Carrier: "$850?"
+Dan: "700$ and load is yours"
+Carrier: "$800 final"
+Dan: "Meet in middle at 775$ let's go"  ← FLEXIBLE when close
+
+Pattern 2 - Firm (when too far):
 Carrier: "$2100?"
 Dan: "1900$ and load is yours"
 Carrier: "$2000 and gtg"
-Dan: "Stuck at 1900$"
+Dan: "Stuck at 1900$"  ← FIRM when gap is big
 
-LOAD DETAILS:
+Pattern 3 - Strategic HOT load:
+Carrier: "$1200?"
+Dan: "1100$ and load is yours"
+Carrier: "$1150 and I'll cover it"
+Dan: "Ok 1150$ - need it covered"  ← Accepts for urgent loads
+
+CURRENT LOAD:
 {load['pickup']}
 {load['dropoff']}
 Type: {load['type']}
-Our Budget: ${budget}
+Status: {'🔥 HOT - URGENT' if is_hot else 'Regular'}
+Target Budget: ${budget}
+Maximum Acceptable: ${max_acceptable}
 
 CARRIER'S INQUIRY:
 {inquiry_text}
@@ -233,16 +270,25 @@ Carrier's Rate: ${carrier_rate if carrier_rate else 'Not mentioned'}
 SITUATION: {situation}
 STRATEGY: {strategy}
 
+DAN'S NEGOTIATION RULES:
+1. If carrier ≤ ${budget} → Accept immediately
+2. If carrier ${budget}-${max_acceptable} → Try meeting in middle
+3. If HOT load and within range → Be flexible
+4. If > ${max_acceptable} → Stay firm or reject
+
 FORMAT (4 lines max):
 Line 1: PICKUP TIME
 Line 2: DROPOFF TIME  
 Line 3: Type/commodity Weight
 Line 4: Rate negotiation
 
-Use ONLY:
-- "Rate ?"
+PHRASES (use appropriately):
+- "Rate ?"  
 - "{budget}$ and load is yours"
+- "Meet in middle at $[amount]?"
+- "[amount]$ and we're good"
 - "Ok lets go $[amount]"
+- "Stuck at [amount]$" (only when firm)
 
 RESPOND AS DAN (SHORT):"""
     
